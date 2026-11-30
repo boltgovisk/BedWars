@@ -1575,7 +1575,19 @@ function extraBlocked(e,list,i){
  return false;
 }
 function buy(e,list,i){
- if(e.isP&&typeof MP!=="undefined"&&MP.role==="client"){mpSendHost({t:"act",kind:"buy",list:list===SHOP?"shop":"upg",i});SFX.buy();return true}
+ if(e.isP&&typeof MP!=="undefined"&&MP.role==="client"){
+  const it=list[i],cost=list===SHOP?it[2]:it[2](e),res=typeof it[1]==="function"?it[1](e):it[1];
+  if(list===SHOP?(it[4]&&it[4](e)):it[4](e))return false;
+  if(extraBlocked(e,list,i))return false;
+  if((e.inv[res]||0)<cost)return false;
+  consumeInvItem(e,res,cost);
+  if(list===SHOP&&i===8)consumeInvItem(e,"diamond",32);
+  it[3](e);
+  syncSlots(e);
+  mpSendHost({t:"act",kind:"buy",list:list===SHOP?"shop":"upg",i,inv:e.inv,slots:e.slots,stackCounts:e.stackCounts,sword:e.sword,hasSword:e.hasSword,eq:e.eq,ba:e.boughtArmor||0,pick:e.pick,axe:e.axe});
+  SFX.buy();
+  return true;
+ }
  const it=list[i],cost=list===SHOP?it[2]:it[2](e),res=typeof it[1]==="function"?it[1](e):it[1];
  if(list===SHOP?(it[4]&&it[4](e)):it[4](e))return false;
  if(extraBlocked(e,list,i))return false;
@@ -1781,9 +1793,17 @@ function dropItemFromHand(e,item,amt){
  if(have<=0)return false;
  const n=Math.min(have,Math.max(1,amt|0));
  if(e.isP&&typeof MP!=="undefined"&&MP.role==="client"){
-  e.inv[item]-=n;syncSlots(e);
+  const sl=hotSel;
+  if(sl>=0&&e.slots&&e.slots[sl]===item&&(e.stackCounts[sl]||0)>0){
+   const actual=Math.min(n,e.stackCounts[sl]);
+   e.stackCounts[sl]-=actual;
+   if(e.stackCounts[sl]<=0){e.slots[sl]=null;e.stackCounts[sl]=0}
+  }
+  let tot=0;for(let j=0;j<36;j++)if(e.slots[j]===item)tot+=(e.stackCounts[j]||0);
+  e.inv[item]=tot;
+  syncSlots(e);
   SFX.throw(e.p);swingT=0.6;
-  mpSendHost({t:"act",kind:"drop",item,amt:n,yaw:e.yaw,pitch:e.pitch});
+  mpSendHost({t:"act",kind:"drop",item,amt:n,yaw:e.yaw,pitch:e.pitch,inv:e.inv,slots:e.slots,stackCounts:e.stackCounts});
   return true;
  }
  const sl=e.isP?hotSel:-1;
@@ -3301,7 +3321,47 @@ function buildPopupTower(e,bt){
 }
 function useItem(e,item){
  if(!e.alive||!item||e.tied>0)return false;
- if(e.isP&&typeof MP!=="undefined"&&MP.role==="client"){if(e.atkT>0&&!["wool","wood","endstone","obsidian","glass"].includes(item))return false;mpSendHost({t:"act",kind:"use",item,yaw:e.yaw,pitch:e.pitch});swingT=1;return true}
+ if(e.isP&&typeof MP!=="undefined"&&MP.role==="client"){
+  if(e.atkT>0&&!["wool","wood","endstone","obsidian","glass"].includes(item))return false;
+  if(["wool","wood","endstone","obsidian","glass"].includes(item)){
+   if((e.inv[item]||0)<1)return false;
+   const o=eye(e),d=look(e),h=ray(o,d,5);
+   if(!h||h.px==-999)return false;
+   if(placeAt(e,h.px,h.py,h.pz,blockType(e,item))){
+    consumeInvItem(e,item,1);
+    syncSlots(e);
+    swingT=1;
+    mpSendHost({t:"act",kind:"use",item,yaw:e.yaw,pitch:e.pitch,px:h.px,py:h.py,pz:h.pz,bt:blockType(e,item),inv:e.inv,slots:e.slots,stackCounts:e.stackCounts});
+    return true;
+   }
+   return false;
+  }
+  if((e.inv[item]||0)<=0&&armorSlotFor(item)===-1)return false;
+  if(armorSlotFor(item)!==-1&&(e.inv[item]||0)<=0)return false;
+  if(item==="tnt"&&e.atkT<=0){consumeInvItem(e,"tnt",1);e.atkT=.3}
+  else if(item==="remtnt"&&e.atkT<=0){consumeInvItem(e,"remtnt",1);e.atkT=.35}
+  else if(item==="fire"&&e.atkT<=0){consumeInvItem(e,"fire",1);e.atkT=.55}
+  else if(item==="pearl"&&e.atkT<=0){consumeInvItem(e,"pearl",1);e.atkT=.55}
+  else if(item==="arrow"){consumeInvItem(e,"arrow",1);e.atkT=.65}
+  else if(item==="pot"){consumeInvItem(e,"pot",1);e.speed=30;eatKind="pot";eatT=1;eatPartT=0;SFX.potion(e.p)}
+  else if(item==="heal"&&e.hp<20){consumeInvItem(e,"heal",1);e.hp=20;SFX.potion(e.p)}
+  else if(item==="apple"&&e.hp<20){consumeInvItem(e,"apple",1);e.hp=Math.min(20,e.hp+8);eatKind="apple";eatT=1;eatPartT=0;SFX.potion(e.p)}
+  else if(item==="invis"){consumeInvItem(e,"invis",1);e.invis=20;eatKind="invis";eatT=1;eatPartT=0;SFX.potion(e.p)}
+  else if(item==="jumpPot"){consumeInvItem(e,"jumpPot",1);e.jumpBoost=30;eatKind="jumpPot";eatT=1;eatPartT=0;SFX.potion(e.p)}
+  else if(item==="sling"&&!e.dash&&e.atkT<=0){consumeInvItem(e,"sling",1);e.atkT=.35;e.dash={d:look(e).normalize(),r:12};e.v.set(0,0,0);SFX.sling(e.p)}
+  else if(item==="lasso"&&e.atkT<=0){consumeInvItem(e,"lasso",1);e.atkT=.5}
+  else if(item==="armbreak"&&e.atkT<=0){consumeInvItem(e,"armbreak",1);e.atkT=.45}
+  else if(item==="swapper"&&e.atkT<=0){consumeInvItem(e,"swapper",1);e.atkT=.45}
+  else if(item==="bridgeegg"&&e.atkT<=0){consumeInvItem(e,"bridgeegg",1);e.atkT=.45}
+  else if(item==="golem"&&e.atkT<=0){consumeInvItem(e,"golem",1);e.atkT=.5}
+  else if(item==="bedbug"&&e.atkT<=0){consumeInvItem(e,"bedbug",1);e.atkT=.45}
+  else if(item==="cart"&&!e.cart){consumeInvItem(e,"cart",1);startCart(e)}
+  else if(item==="shield"&&e.immortal<=0){e.inv.shield=Math.max(0,e.inv.shield-5);e.immortal=10;raiseT=1;SFX.shield(e.p)}
+  syncSlots(e);
+  mpSendHost({t:"act",kind:"use",item,yaw:e.yaw,pitch:e.pitch,inv:e.inv,slots:e.slots,stackCounts:e.stackCounts});
+  swingT=1;
+  return true;
+ }
  if(!e.isHuman&&["bow","fire","pearl","lasso","armbreak","swapper","bridgeegg","sling"].includes(item)&&botFail()){
   e.yaw+=(Math.random()<.5?1:-1)*(0.45+Math.random()*0.45);
   e.pitch=Math.max(-1.45,Math.min(1.45,e.pitch+(Math.random()-.5)*0.45));
@@ -5178,6 +5238,22 @@ function tick(ts){
    mbPress[0]=mbPress[1]=false;
   }else if(P&&P.rt>0){P.rt-=dt;if(P.rt<=0)respawn(P)}
   if(typeof MP!=="undefined"&&MP.role==="client"){
+   if(P&&P.alive&&!spectating&&gens.length>0){
+    gens.forEach(g=>{
+     if(!g.stock)return;
+     const tot=(g.stock.iron||0)+(g.stock.gold||0)+(g.stock.diamond||0)+(g.stock.emerald||0);
+     if(tot>0&&Math.hypot(P.p.x-(g.x+.5),P.p.z-(g.z+.5))<1.45&&Math.abs(P.p.y-1)<2.5){
+      if(g.stock.iron>0)addInvItem(P,"iron",g.stock.iron);
+      if(g.stock.gold>0)addInvItem(P,"gold",g.stock.gold);
+      if(g.stock.diamond>0)addInvItem(P,"diamond",g.stock.diamond);
+      if(g.stock.emerald>0)addInvItem(P,"emerald",g.stock.emerald);
+      SFX.pickup();
+      g.stock.iron=g.stock.gold=g.stock.diamond=g.stock.emerald=0;
+      syncGenVisuals(g);
+      syncSlots(P);
+     }
+    });
+   }
    ents.forEach(e=>{
     if(!e||e.isP)return;
     if(e.mesh){
@@ -5406,7 +5482,19 @@ function renderChest(){
    const b=document.createElement("button");
    b.textContent=(k==="sword"?(SW[P.sword]||"Espada"):(IN[k]||RN[k]||k))+" ("+have+")";
    b.onclick=()=>{
-    if(typeof MP!=="undefined"&&MP.role==="client"){mpSendHost({t:"act",kind:"chest",dir:"put",k,amt:q});SFX.pickup();return}
+    if(typeof MP!=="undefined"&&MP.role==="client"){
+     if(k==="sword"){
+      P.chest.sword=(P.chest.sword||0)+q;
+      P.chestSwordTier=Math.max(P.chestSwordTier||0,P.sword||1);
+      P.inv.sword=0;for(let s=0;s<36;s++)if(P.slots[s]==="sword"){P.slots[s]=null;P.stackCounts[s]=0}
+      P.hasSword=false;P.sword=0;
+     }else{
+      P.chest[k]=(P.chest[k]||0)+q;consumeInvItem(P,k,q);
+     }
+     syncSlots(P);renderChest();SFX.pickup();
+     mpSendHost({t:"act",kind:"chest",dir:"put",k,amt:q,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
+     return;
+    }
     if(k==="sword"){
      const left=(P.inv.sword||0)-q;
      P.chest.sword=(P.chest.sword||0)+q;
@@ -5433,7 +5521,16 @@ function renderChest(){
    const b=document.createElement("button");
    b.textContent=(k==="sword"?(SW[P.chestSwordTier||P.sword||1]||"Espada"):(IN[k]||RN[k]||k))+" ("+stored+")";
    b.onclick=()=>{
-    if(typeof MP!=="undefined"&&MP.role==="client"){mpSendHost({t:"act",kind:"chest",dir:"take",k,amt:q});SFX.pickup();return}
+    if(typeof MP!=="undefined"&&MP.role==="client"){
+     if(k==="sword"){
+      P.hasSword=true;P.sword=Math.max(P.sword||0,P.chestSwordTier||1);addInvItem(P,"sword",q);P.chest.sword=Math.max(0,(P.chest.sword||0)-q);
+     }else{
+      addInvItem(P,k,q);P.chest[k]=Math.max(0,(P.chest[k]||0)-q);
+     }
+     syncSlots(P);renderChest();SFX.pickup();
+     mpSendHost({t:"act",kind:"chest",dir:"take",k,amt:q,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
+     return;
+    }
     if(k==="sword"){
      P.hasSword=true;
      P.sword=Math.max(P.sword||0,P.chestSwordTier||1);
@@ -6150,9 +6247,35 @@ function mpHostOnData(conn,d){
   if(d.pitch!=null)ent.pitch=d.pitch;
   if(d.kind==="atk"){ent.remoteHeld=d.held||"";attack(ent)}
   else if(d.kind==="tnt")throwTnt(ent);
-  else if(d.kind==="use")useItem(ent,d.item);
+  else if(d.kind==="use"){
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   if(d.px!=null&&d.bt!=null){
+    if(!W.has(K(d.px,d.py,d.pz))&&hasSupport(d.px,d.py,d.pz)){
+     setB(d.px,d.py,d.pz,d.bt);SFX.place({x:d.px,y:d.py,z:d.pz});
+    }
+    syncSlots(ent);
+   }else{
+    if(d.item&&ent.inv[d.item]!=null)ent.inv[d.item]=(ent.inv[d.item]||0)+1;
+    useItem(ent,d.item);
+   }
+  }
   else if(d.kind==="jet")jetUse(ent);
-  else if(d.kind==="buy"){buy(ent,d.list==="shop"?SHOP:UPG,d.i);syncSlots(ent);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up,eq:ent.eq,ba:ent.boughtArmor||0})}
+  else if(d.kind==="buy"){
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   if(d.sword!=null)ent.sword=d.sword;
+   if(d.hasSword!=null)ent.hasSword=!!d.hasSword;
+   if(Array.isArray(d.eq))ent.eq=d.eq.slice(0,4);
+   if(d.ba!=null)ent.boughtArmor=d.ba;
+   if(d.pick!=null)ent.pick=d.pick;
+   if(d.axe!=null)ent.axe=d.axe;
+   buy(ent,d.list==="shop"?SHOP:UPG,d.i);
+   recalcEquip(ent);syncSlots(ent);
+   mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up,eq:ent.eq,ba:ent.boughtArmor||0});
+  }
   else if(d.kind==="eqSync"&&Array.isArray(d.eq)&&d.inv){ent.eq=d.eq.slice(0,4);ARM_KEYS.forEach(ak=>{if(d.inv[ak]!=null)ent.inv[ak]=Math.max(0,d.inv[ak]|0)});recalcEquip(ent);syncSlots(ent);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up,eq:ent.eq,ba:ent.boughtArmor||0})}
   else if(d.kind==="upgGen"){const mg=gens.find(g=>g.type==="i"&&g.team===ent.team);if(mg)tryUpgradeGen(ent,mg);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up})}
   else if(d.kind==="drop"){
@@ -6190,7 +6313,8 @@ function mpHostTick(dt){
   const dArr=drops.map(dr=>[dr.kind,+dr.x.toFixed(2),+dr.y.toFixed(2),+dr.z.toFixed(2)]);
   const mArr=minions.map(mn=>[mn.kind,mn.team,+mn.p.x.toFixed(2),+mn.p.y.toFixed(2),+mn.p.z.toFixed(2),+mn.yaw.toFixed(2)]);
   const glArr=gens.filter(g=>g.type==="i").map(g=>[g.team,g.lv||1]);
-  mpBroadcast({t:"snap",time:+time.toFixed(2),evStage,e:eArr,tm:tArr,pr:pArr,dr:dArr,mn:mArr,gl:glArr});
+  const gsArr=gens.map(g=>[g.x,g.z,g.stock.iron||0,g.stock.gold||0,g.stock.diamond||0,g.stock.emerald||0]);
+  mpBroadcast({t:"snap",time:+time.toFixed(2),evStage,e:eArr,tm:tArr,pr:pArr,dr:dArr,mn:mArr,gl:glArr,gs:gsArr});
  }
  MP.meT+=dt;
  if(MP.meT>=0.12){
@@ -6231,7 +6355,14 @@ function mpClientOnData(d){
  if(d.t==="kb"&&P){if(!P.antiKb){P.kb=(P.kb||new THREE.Vector3()).add(new THREE.Vector3(d.kx,0,d.kz));P.v.y=Math.max(P.v.y,d.ky||4.5);P.gnd=false}SFX.hurt();flashScreen("#f00",0.35,120);return}
  if(d.t==="end"){endGame(P&&d.winTeam===P.team);return}
  if(d.t==="me"&&P){
-  P.inv=d.inv;P.chest=d.chest;P.up=d.up;if(d.eq){P.eq=d.eq;recalcEquip(P)}if(d.ba!=null)P.boughtArmor=d.ba;syncSlots(P);
+  if(d.chest)P.chest=d.chest;
+  if(d.up)P.up=d.up;
+  if(d.eq){P.eq=d.eq;recalcEquip(P)}
+  if(d.ba!=null)P.boughtArmor=d.ba;
+  if(d.chestTake){
+   addInvItem(P,d.chestTake.k,d.chestTake.amt);
+  }
+  syncSlots(P);
   if(state==="chest")renderChest();
   if(state==="shop")refreshShop();
   if(state==="inv")renderInv();
@@ -6241,6 +6372,7 @@ function mpClientOnData(d){
   time=d.time;evStage=d.evStage;
   d.tm.forEach(t=>{if(teams[t[0]]){teams[t[0]].hasBed=!!t[1];teams[t[0]].out=!!t[2]}});
   if(d.gl)d.gl.forEach(x=>{const ig=gens.find(g=>g.type==="i"&&g.team===x[0]);if(ig&&ig.lv!==x[1]){ig.lv=x[1];updGenHolo(ig)}});
+  if(d.gs)d.gs.forEach(s=>{const gg=gens.find(g=>g.x===s[0]&&g.z===s[1]);if(gg&&gg.stock){gg.stock.iron=s[2];gg.stock.gold=s[3];gg.stock.diamond=s[4];gg.stock.emerald=s[5];syncGenVisuals(gg)}});
   d.e.forEach(a=>{
    const e=ents.find(x=>x&&x.id===a[0]);if(!e)return;
    if(e.isP){
@@ -6248,7 +6380,12 @@ function mpClientOnData(d){
     e.hp=a[5];e.alive=!!a[6];e.elim=!!a[7];e.rt=a[8];e.sword=a[9];e.armor=a[10];e.kills=a[11];e.beds=a[12];
     e.immortal=a[13];e.invis=a[14];e.tied=a[15];e.cart=!!a[16];e.lv=a[20];e.xp=a[21];
     e.jet=!!a[22];e.heat=a[23];e.cool=a[24];e.speed=a[25];e.slow=a[26];e.jumpBoost=a[27];e.antiKb=!!a[28];if(a[29]!=null)e.finalKills=a[29];if(a[30]!=null)e.deaths=a[30];
-    if(!wasAlive&&e.alive){e.p.set(a[1],a[2],a[3]);e.v.set(0,0,0);e.fy=a[2]}
+    if(!wasAlive&&e.alive){
+     e.p.set(a[1],a[2],a[3]);e.v.set(0,0,0);e.fy=a[2];
+     if((e.savedSword||0)>0){e.sword=e.savedSword;e.hasSword=true;e.savedSword=0;addInvItem(e,"sword",1)}
+     else{e.sword=0;e.hasSword=false;e.inv.sword=0;for(let s=0;s<36;s++)if(e.slots[s]==="sword"){e.slots[s]=null;if(e.stackCounts)e.stackCounts[s]=0}}
+     syncSlots(e);
+    }
     if(e.elim&&state!=="end"&&state!=="menu"&&!spectating)endGame(false);
    }else{
     e.p.set(a[1],a[2],a[3]);e.yaw=a[4];e.hp=a[5];e.alive=!!a[6];e.elim=!!a[7];e.rt=a[8];
