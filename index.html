@@ -1558,7 +1558,6 @@ const UPG=[
  ["Espada Inicial (Pedra)","gold",e=>32,e=>{e.up.startSword=1;ents.forEach(m=>{if(m&&m.team===e.team)m.sword=Math.max(m.sword,1)})},e=>e.up.startSword>=1],
  ["Houdini (-50% tempo de Lasso)","diamond",e=>6,e=>e.up.houdini=1,e=>e.up.houdini>=1],
  ["Mão do Homem Morto (TNT ao morrer)","diamond",e=>8,e=>e.up.deadMan=1,e=>e.up.deadMan>=1],
- ["Sorte no Sorteio (40% manter itens)","diamond",e=>10,e=>e.up.luckDraw=1,e=>e.up.luckDraw>=1],
  ["Proteção de Spawn (4s escudo)","diamond",e=>10,e=>e.up.spawnProt=1,e=>e.up.spawnProt>=1],
  ["Velocidade de Mineração (+50%)","diamond",e=>20,e=>e.up.miningSpeed=1,e=>e.up.miningSpeed>=1],
  ["Resistência a Poções/Explosões (-50%)","diamond",e=>20,e=>e.up.potionRes=1,e=>e.up.potionRes>=1],
@@ -1923,7 +1922,7 @@ function build(mi){
 
  for(let i=0;i<8;i++){
   if(!activeSet.has(i)){
-   teams[i]={i,active:false,hasBed:false,out:true,bed:[],up:{sharp:0,prot:0,forge:0,trap:0,trap2:0,keepInv:0,bedRegen:0,enemyAlarm:0,startSword:0,houdini:0,deadMan:0,luckDraw:0,spawnProt:0,miningSpeed:0,potionRes:0,fastRespawn:0,islandRegen:0,islandStorm:0,strikeLucky:0}};
+   teams[i]={i,active:false,hasBed:false,out:true,bed:[],up:{sharp:0,prot:0,forge:0,trap:0,trap2:0,keepInv:0,bedRegen:0,enemyAlarm:0,startSword:0,houdini:0,deadMan:0,spawnProt:0,miningSpeed:0,potionRes:0,fastRespawn:0,islandRegen:0,islandStorm:0,strikeLucky:0}};
    continue;
   }
   const [cx,cz]=M.pos(i),ix=Math.round(cx),iz=Math.round(cz);
@@ -1941,7 +1940,7 @@ function build(mi){
   });
   mkChestNpc(Math.floor(ex+px*3.2)+.5,Math.floor(ez+pz*3.2)+.5);
   const pairId=activeIds.length===8?(i^1):activeIds[(activeIds.indexOf(i)+1)%activeIds.length];
-  teams[i]={i,active:true,x:ix,z:iz,bed,hasBed:true,out:false,dGen:null,pair:pairId,shopNpc,lastHitT:0,regenTimer:0,alarmCd:0,iRegenT:0,up:{sharp:0,prot:0,forge:0,trap:0,trap2:0,keepInv:0,bedRegen:0,enemyAlarm:0,startSword:0,houdini:0,deadMan:0,luckDraw:0,spawnProt:0,miningSpeed:0,potionRes:0,fastRespawn:0,islandRegen:0,islandStorm:0,strikeLucky:0}};
+  teams[i]={i,active:true,x:ix,z:iz,bed,hasBed:true,out:false,dGen:null,pair:pairId,shopNpc,lastHitT:0,regenTimer:0,alarmCd:0,iRegenT:0,up:{sharp:0,prot:0,forge:0,trap:0,trap2:0,keepInv:0,bedRegen:0,enemyAlarm:0,startSword:0,houdini:0,deadMan:0,spawnProt:0,miningSpeed:0,potionRes:0,fastRespawn:0,islandRegen:0,islandStorm:0,strikeLucky:0}};
   gens.push({x:ix,z:iz,type:"i",lv:1,t:0,tIron:0,tGold:0,tDia:0,team:i,stock:{iron:0,gold:0,diamond:0,emerald:0},pMeshes:[],holo:null,holoObj:null});
  }
  let dIdx=0;
@@ -2670,52 +2669,68 @@ function hurt(e,a,by,dir,raw,isExpl,isCrit){
   }
  }
 }
-function dropPlayerLoot(e){
+function dropPlayerLoot(e,isFinalKill){
  const resKeys=["iron","gold","diamond","emerald","wool","wood","endstone","obsidian","glass","arrow","tnt","remtnt","lasso","sling","armbreak","swapper","bridgeegg","tower","tower_wood","tower_end","tower_obs","compass","fire","pearl","apple","pot","heal","invis","jumpPot","golem","bedbug","totem","cart","stick","bow",...ARM_KEYS];
  const sx=Math.max(-95,Math.min(95,e.p.x));
  const sy=Math.max(1,Math.min(40,e.p.y+0.6));
  const sz=Math.max(-95,Math.min(95,e.p.z));
- const hasLuck=!!(e.up&&e.up.luckDraw);
- let keptAny=false;
- e.savedSword=0;
- if((e.sword||0)>0&&e.hasSword){
-  if(hasLuck&&Math.random()<0.40){
-   e.savedSword=e.sword;
-   keptAny=true;
-  }else{
-   e.sword=0;
-   e.hasSword=false;
-  }
- }else{
-  e.sword=0;
-  e.hasSword=false;
- }
+
+ // 1. Solta todos os itens normais do inventário
  resKeys.forEach(rk=>{
   const count=e.inv[rk]||0;
   if(count>0){
-   if(hasLuck&&Math.random()<0.40){
-    keptAny=true;
-   }else{
-    const cap=maxStackFor(rk);
-    let rem=count;
-    while(rem>0){
-     const chunk=Math.min(cap,rem);
-     spawnItemDrop(sx,sy,sz,rk,chunk);
-     rem-=chunk;
-    }
-    e.inv[rk]=0;
+   const cap=maxStackFor(rk);
+   let rem=count;
+   while(rem>0){
+    const chunk=Math.min(cap,rem);
+    spawnItemDrop(sx,sy,sz,rk,chunk);
+    rem-=chunk;
    }
+   e.inv[rk]=0;
   }
  });
- if(e.inv.shield>0){
-  if(hasLuck&&Math.random()<0.40){
-   keptAny=true;
-  }else{
-   spawnItemDrop(sx,sy,sz,"shield",e.inv.shield);
-   e.inv.shield=0;
+ if((e.inv.shield||0)>0){
+  spawnItemDrop(sx,sy,sz,"shield",e.inv.shield);
+  e.inv.shield=0;
+ }
+
+ // 2. Tratamento da Espada
+ if(isFinalKill){
+  // Morte final (eliminado): solta a espada no chão se possuía
+  if(e.hasSword&&(e.sword||0)>0){
+   spawnItemDrop(sx,sy,sz,"sword",1);
+  }
+  e.sword=0;
+  e.hasSword=false;
+  e.savedSword=0;
+ }else{
+  // Morte normal (com cama): preserva a espada para renascer com ela equipada
+  e.savedSword=e.hasSword?(e.sword||0):0;
+ }
+
+ // 3. Tratamento dos Itens Equipados (Armaduras / Jetpack)
+ if(isFinalKill&&e.eq){
+  // Morte final (eliminado): solta todas as peças equipadas no chão
+  for(let s=0;s<4;s++){
+   const piece=e.eq[s];
+   if(piece){
+    spawnItemDrop(sx,sy,sz,piece,1);
+    e.eq[s]=null;
+   }
+  }
+  recalcEquip(e);
+ }
+
+ // Limpa os slots do inventário (mantendo apenas a espada salva em caso de morte normal)
+ if(e.slots){
+  for(let i=0;i<36;i++){
+   if(e.slots[i]&&e.slots[i]!=="sword"){
+    e.slots[i]=null;
+    if(e.stackCounts)e.stackCounts[i]=0;
+   }
   }
  }
- if(keptAny&&e.isP)say("🍀 Sorte no Sorteio: Parte dos seus itens foi salva!","#8ef5ff");
+ syncSlots(e);
 }
 function applyLasso(tgt,by,isLong){
  if(!tgt||!tgt.alive)return;
@@ -2770,6 +2785,17 @@ function applySwap(tgt,by,isLong){
  if(!isLong&&by&&by.isP&&!tgt.isP&&Math.random()<0.65)queueBotChat(tgt,"ue?! "+coloredName(by)+" trocou de lugar comigo do nada!","#80e8ff",0.4);
  if(tgt.isP)banner("Você trocou de lugar com "+by.name+"!");
 }
+function clearEliminatedRemoteTnts(playerEnt){
+ if(!playerEnt)return;
+ for(let i=remoteTnts.length-1;i>=0;i--){
+  const rt=remoteTnts[i];
+  if(rt.ownE===playerEnt||(rt.ownTeam===playerEnt.team&&playerEnt.elim)){
+   if(rt.m)scene.remove(rt.m);
+   if(rt.lbl)scene.remove(rt.lbl);
+   remoteTnts.splice(i,1);
+  }
+ }
+}
 function die(e,k){
  if(typeof MP!=="undefined"&&MP.role==="client")return;
  if(!e.alive)return;e.alive=false;e.deaths=(e.deaths||0)+1;e.hp=0;if(e.mesh)e.mesh.visible=false;
@@ -2786,10 +2812,11 @@ function die(e,k){
  if(!killer&&t&&!t.hasBed&&t.bedBrokenBy&&t.bedBrokenBy!==e&&(time-(t.bedBrokenAt||-999))<=35){
   killer=t.bedBrokenBy;
  }
+ const isFinalKill=!t.hasBed;
  if(e.up&&e.up.keepInv>0){
   if(e.isP)say("🛡 Manter Inventário ativo: Seus itens foram preservados ao renascer!","#30e060");
  }else{
-  dropPlayerLoot(e);
+  dropPlayerLoot(e,isFinalKill);
  }
  if(t&&t.up&&t.up.deadMan){
   const tPos=new THREE.Vector3(e.p.x,Math.max(1.2,e.p.y+0.6),e.p.z);
@@ -2801,7 +2828,6 @@ function die(e,k){
   scene.add(tObj.sp);
   projs.push({type:"tnt",p:tPos.clone(),startPos:tPos.clone(),v:new THREE.Vector3(0,1.5,0),own:e,m,lbl:tObj.sp,tObj,life:2.0});
  }
- const isFinalKill=!t.hasBed;
  const killedStronger=killer&&gearPower(e)>gearPower(killer)+1.0;
  if(killer){
   killer.kills++;
@@ -2843,6 +2869,7 @@ function die(e,k){
   e.rt=(t.up&&t.up.fastRespawn)?2.5:5;
  }else{
   e.elim=true;
+  clearEliminatedRemoteTnts(e);
   const anyLeft=ents.some(m=>m&&m.team===t.i&&!m.elim);
   if(!anyLeft){
    t.out=true;
@@ -2867,8 +2894,9 @@ function respawn(e){
    for(let s=0;s<36;s++)if(e.slots[s]==="sword"){e.slots[s]=null;if(e.stackCounts)e.stackCounts[s]=0}
   }
  }
+ recalcEquip(e);
  syncSlots(e);
- e.tied=0;e.tntJump=null;e.provokedBy=null;e.provokedT=-99;if(e.mesh)e.mesh.visible=true;if(e.npObj)drawNameplate(e.npObj,e.hp,e.lv);if(e.isRemote&&typeof mpSendTo==="function")mpSendTo(e.peerId,{t:"tp",x:e.p.x,y:e.p.y,z:e.p.z});
+ e.tied=0;e.tntJump=null;e.provokedBy=null;e.provokedT=-99;if(e.mesh)e.mesh.visible=true;if(e.npObj)drawNameplate(e.npObj,e.hp,e.lv);if(e.isRemote&&typeof mpSendTo==="function"){mpSendTo(e.peerId,{t:"tp",x:e.p.x,y:e.p.y,z:e.p.z});mpSendTo(e.peerId,{t:"me",inv:e.inv,chest:e.chest,up:e.up,eq:e.eq,ba:e.boughtArmor||0})}
 }
 function checkEnd(){
  const left=teams.filter(t=>t&&t.active&&!t.out);
@@ -4202,16 +4230,16 @@ function botShop(e){
  }
 
  // Upgrades da equipe (todos os 16 upgrades: Ouro, Diamante e Esmeralda)
- const myG=getTeamGen(e);if(myG&&(myG.lv||1)<4){const rq=GEN_COSTS[myG.lv||1];const keepD=(rq&&rq.res==="diamond"&&!e.up.sharp&&e.inv.diamond<4+rq.cost);if(rq&&!keepD)buy(e,UPG,16);}
+ const myG=getTeamGen(e);if(myG&&(myG.lv||1)<4){const rq=GEN_COSTS[myG.lv||1];const keepD=(rq&&rq.res==="diamond"&&!e.up.sharp&&e.inv.diamond<4+rq.cost);if(rq&&!keepD)buy(e,UPG,14);}
  if(e.inv.gold>=10&&!e.up.enemyAlarm)buy(e,UPG,4);
  if(e.inv.gold>=32&&!e.up.startSword)buy(e,UPG,5);
- if(e.inv.emerald>=2&&!e.up.fastRespawn)buy(e,UPG,12);
+ if(e.inv.emerald>=2&&!e.up.fastRespawn)buy(e,UPG,11);
  if(e.inv.emerald>=3&&!e.up.bedRegen)buy(e,UPG,1);
- if(e.inv.emerald>=3&&!e.up.islandRegen)buy(e,UPG,13);
- if(e.inv.emerald>=4&&!e.up.islandStorm&&ents.some(m=>m&&m.isHuman&&m.team!==e.team))buy(e,UPG,14);
- if(e.inv.emerald>=5&&!e.up.strikeLucky)buy(e,UPG,15);
+ if(e.inv.emerald>=3&&!e.up.islandRegen)buy(e,UPG,12);
+ if(e.inv.emerald>=4&&!e.up.islandStorm&&ents.some(m=>m&&m.isHuman&&m.team!==e.team))buy(e,UPG,13);
+ if(e.inv.emerald>=5&&!e.up.strikeLucky)buy(e,UPG,14);
  if(canSpendDiamonds&&e.inv.diamond>=3){
-  const diaUpgs=[2,3,6,7,8,9,10,11];
+  const diaUpgs=[2,3,6,7,8,9,10];
   for(const u of diaUpgs){
    if(u<UPG.length&&UPG[u][1]==="diamond"&&buy(e,UPG,u))break;
   }
@@ -5242,17 +5270,33 @@ function tick(ts){
     gens.forEach(g=>{
      if(!g.stock)return;
      const tot=(g.stock.iron||0)+(g.stock.gold||0)+(g.stock.diamond||0)+(g.stock.emerald||0);
-     if(tot>0&&Math.hypot(P.p.x-(g.x+.5),P.p.z-(g.z+.5))<1.45&&Math.abs(P.p.y-1)<2.5){
-      if(g.stock.iron>0)addInvItem(P,"iron",g.stock.iron);
-      if(g.stock.gold>0)addInvItem(P,"gold",g.stock.gold);
-      if(g.stock.diamond>0)addInvItem(P,"diamond",g.stock.diamond);
-      if(g.stock.emerald>0)addInvItem(P,"emerald",g.stock.emerald);
+     if(tot>0&&Math.hypot(P.p.x-(g.x+.5),P.p.z-(g.z+.5))<1.55&&Math.abs(P.p.y-1)<2.8){
+      const gotIron=g.stock.iron||0,gotGold=g.stock.gold||0,gotDia=g.stock.diamond||0,gotEm=g.stock.emerald||0;
+      if(gotIron>0)addInvItem(P,"iron",gotIron);
+      if(gotGold>0)addInvItem(P,"gold",gotGold);
+      if(gotDia>0)addInvItem(P,"diamond",gotDia);
+      if(gotEm>0)addInvItem(P,"emerald",gotEm);
       SFX.pickup();
       g.stock.iron=g.stock.gold=g.stock.diamond=g.stock.emerald=0;
       syncGenVisuals(g);
       syncSlots(P);
+      mpSendHost({t:"act",kind:"genCollect",gx:g.x,gz:g.z,iron:gotIron,gold:gotGold,diamond:gotDia,emerald:gotEm,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
      }
     });
+   }
+   if(P&&P.alive&&!spectating&&MP.cDropMeta&&MP.cDropMeta.length>0){
+    for(let di=MP.cDropMeta.length-1;di>=0;di--){
+     const dr=MP.cDropMeta[di];
+     if(!dr)continue;
+     if(Math.hypot(P.p.x-dr[1],P.p.z-dr[3])<1.45&&Math.abs((P.p.y+.9)-dr[2])<2.0){
+      const dKind=dr[0],dAmt=dr[4]||1;
+      addInvItem(P,dKind,dAmt);
+      SFX.pickup();
+      syncSlots(P);
+      MP.cDropMeta.splice(di,1);
+      mpSendHost({t:"act",kind:"dropPick",idx:di,kindItem:dKind,amt:dAmt,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
+     }
+    }
    }
    ents.forEach(e=>{
     if(!e||e.isP)return;
@@ -5492,7 +5536,7 @@ function renderChest(){
       P.chest[k]=(P.chest[k]||0)+q;consumeInvItem(P,k,q);
      }
      syncSlots(P);renderChest();SFX.pickup();
-     mpSendHost({t:"act",kind:"chest",dir:"put",k,amt:q,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
+     mpSendHost({t:"act",kind:"chest",dir:"put",k,amt:q,inv:P.inv,chest:P.chest,chestSwordTier:P.chestSwordTier||0,sword:P.sword||0,hasSword:!!P.hasSword,slots:P.slots,stackCounts:P.stackCounts});
      return;
     }
     if(k==="sword"){
@@ -5528,7 +5572,7 @@ function renderChest(){
       addInvItem(P,k,q);P.chest[k]=Math.max(0,(P.chest[k]||0)-q);
      }
      syncSlots(P);renderChest();SFX.pickup();
-     mpSendHost({t:"act",kind:"chest",dir:"take",k,amt:q,inv:P.inv,slots:P.slots,stackCounts:P.stackCounts});
+     mpSendHost({t:"act",kind:"chest",dir:"take",k,amt:q,inv:P.inv,chest:P.chest,chestSwordTier:P.chestSwordTier||0,sword:P.sword||0,hasSword:!!P.hasSword,slots:P.slots,stackCounts:P.stackCounts});
      return;
     }
     if(k==="sword"){
@@ -5806,9 +5850,10 @@ function renderShop(){
   h.className="row";
   // Mostra Evoluir Gerador (índice 16) primeiro no topo das Melhorias
   const hasEnemyRealPlayer=ents.some(m=>m&&m.isHuman&&!m.isP&&m.team!==P.team);
-  const upgOrder=[16,...UPG.map((_,idx)=>idx).filter(idx=>{
-   if(idx===16)return false;
-   if(idx===14&&!hasEnemyRealPlayer)return false;
+  const genUpgIdx=UPG.length-1;
+  const upgOrder=[genUpgIdx,...UPG.map((_,idx)=>idx).filter(idx=>{
+   if(idx===genUpgIdx)return false;
+   if(idx===13&&!hasEnemyRealPlayer)return false;
    return true;
   })];
   upgOrder.forEach(i=>{
@@ -6278,14 +6323,66 @@ function mpHostOnData(conn,d){
   }
   else if(d.kind==="eqSync"&&Array.isArray(d.eq)&&d.inv){ent.eq=d.eq.slice(0,4);ARM_KEYS.forEach(ak=>{if(d.inv[ak]!=null)ent.inv[ak]=Math.max(0,d.inv[ak]|0)});recalcEquip(ent);syncSlots(ent);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up,eq:ent.eq,ba:ent.boughtArmor||0})}
   else if(d.kind==="upgGen"){const mg=gens.find(g=>g.type==="i"&&g.team===ent.team);if(mg)tryUpgradeGen(ent,mg);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up})}
+  else if(d.kind==="genCollect"){
+   const cg=gens.find(g=>g.x===d.gx&&g.z===d.gz);
+   if(cg&&cg.stock){
+    if(d.iron>0)addInvItem(ent,"iron",d.iron);
+    if(d.gold>0)addInvItem(ent,"gold",d.gold);
+    if(d.diamond>0)addInvItem(ent,"diamond",d.diamond);
+    if(d.emerald>0)addInvItem(ent,"emerald",d.emerald);
+    cg.stock.iron=0;cg.stock.gold=0;cg.stock.diamond=0;cg.stock.emerald=0;
+    syncGenVisuals(cg);
+   }
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   syncSlots(ent);
+  }
+  else if(d.kind==="genCollect"){
+   const cg=gens.find(g=>g.x===d.gx&&g.z===d.gz);
+   if(cg&&cg.stock){
+    if(d.iron>0)addInvItem(ent,"iron",d.iron);
+    if(d.gold>0)addInvItem(ent,"gold",d.gold);
+    if(d.diamond>0)addInvItem(ent,"diamond",d.diamond);
+    if(d.emerald>0)addInvItem(ent,"emerald",d.emerald);
+    cg.stock.iron=0;cg.stock.gold=0;cg.stock.diamond=0;cg.stock.emerald=0;
+    syncGenVisuals(cg);
+   }
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   syncSlots(ent);
+  }
   else if(d.kind==="drop"){
    dropItemFromHand(ent,d.item,d.amt||1);
    mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up});
   }
   else if(d.kind==="chest"){
-   if(d.dir==="put"){const hv=ent.inv[d.k]||0;const q=d.amt>0?Math.min(hv,d.amt|0):hv;if(q>0){ent.chest[d.k]=(ent.chest[d.k]||0)+q;consumeInvItem(ent,d.k,q)}}
-   else if(d.dir==="take"){const st=ent.chest[d.k]||0;const q=d.amt>0?Math.min(st,d.amt|0):st;if(q>0){addInvItem(ent,d.k,q);ent.chest[d.k]-=q}}
-   syncSlots(ent);mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up});
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(d.chest)ent.chest=Object.assign(newInv(),d.chest);
+   if(d.chestSwordTier!=null)ent.chestSwordTier=d.chestSwordTier;
+   if(d.sword!=null)ent.sword=d.sword;
+   if(d.hasSword!=null)ent.hasSword=!!d.hasSword;
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   syncSlots(ent);
+   mpSendTo(conn.peer,{t:"me",inv:ent.inv,chest:ent.chest,up:ent.up,eq:ent.eq,ba:ent.boughtArmor||0});
+  }
+  else if(d.kind==="dropPick"){
+   let removed=false;
+   if(d.idx!=null&&drops[d.idx]&&drops[d.idx].kind===d.kindItem){
+    const remD=drops.splice(d.idx,1)[0];
+    if(remD&&remD.m)scene.remove(remD.m);
+    removed=true;
+   }
+   if(!removed){
+    const fi=drops.findIndex(x=>x&&x.kind===d.kindItem);
+    if(fi!==-1){const remD=drops.splice(fi,1)[0];if(remD&&remD.m)scene.remove(remD.m)}
+   }
+   if(d.inv)ent.inv=Object.assign(newInv(),d.inv);
+   if(Array.isArray(d.slots))ent.slots=d.slots.slice(0,36);
+   if(Array.isArray(d.stackCounts))ent.stackCounts=d.stackCounts.slice(0,36);
+   syncSlots(ent);
   }
  }else if(d.t==="chat"){
   const txt=String(d.txt||"").trim().slice(0,90);
@@ -6310,7 +6407,7 @@ function mpHostTick(dt){
   ]);
   const tArr=teams.filter(t=>t&&t.active).map(t=>[t.i,t.hasBed?1:0,t.out?1:0]);
   const pArr=projs.map(q=>[q.type,+q.p.x.toFixed(2),+q.p.y.toFixed(2),+q.p.z.toFixed(2)]);
-  const dArr=drops.map(dr=>[dr.kind,+dr.x.toFixed(2),+dr.y.toFixed(2),+dr.z.toFixed(2)]);
+  const dArr=drops.map(dr=>[dr.kind,+dr.x.toFixed(2),+dr.y.toFixed(2),+dr.z.toFixed(2),dr.amt||1]);
   const mArr=minions.map(mn=>[mn.kind,mn.team,+mn.p.x.toFixed(2),+mn.p.y.toFixed(2),+mn.p.z.toFixed(2),+mn.yaw.toFixed(2)]);
   const glArr=gens.filter(g=>g.type==="i").map(g=>[g.team,g.lv||1]);
   const gsArr=gens.map(g=>[g.x,g.z,g.stock.iron||0,g.stock.gold||0,g.stock.diamond||0,g.stock.emerald||0]);
@@ -6381,7 +6478,10 @@ function mpClientOnData(d){
     e.immortal=a[13];e.invis=a[14];e.tied=a[15];e.cart=!!a[16];e.lv=a[20];e.xp=a[21];
     e.jet=!!a[22];e.heat=a[23];e.cool=a[24];e.speed=a[25];e.slow=a[26];e.jumpBoost=a[27];e.antiKb=!!a[28];if(a[29]!=null)e.finalKills=a[29];if(a[30]!=null)e.deaths=a[30];
     if(!wasAlive&&e.alive){
-     e.p.set(a[1],a[2],a[3]);e.v.set(0,0,0);e.fy=a[2];
+     e.p.set(a[1],a[2],a[3]);e.v.set(0,0,0);e.fy=a[2];e.kb=null;e.tied=0;e.cart=false;e.dash=null;
+     if(playerShieldMesh)playerShieldMesh.visible=false;
+     if(playerCartMesh)playerCartMesh.visible=false;
+     if(playerLassoMesh)playerLassoMesh.visible=false;
      if((e.savedSword||0)>0){e.sword=e.savedSword;e.hasSword=true;e.savedSword=0;addInvItem(e,"sword",1)}
      else{e.sword=0;e.hasSword=false;e.inv.sword=0;for(let s=0;s<36;s++)if(e.slots[s]==="sword"){e.slots[s]=null;if(e.stackCounts)e.stackCounts[s]=0}}
      syncSlots(e);
@@ -6397,8 +6497,10 @@ function mpClientOnData(d){
   while(MP.cProjs.length<d.pr.length){const m=mk(0xffa000,[.4,.4,.4]);scene.add(m);MP.cProjs.push(m)}
   while(MP.cProjs.length>d.pr.length){scene.remove(MP.cProjs.pop())}
   d.pr.forEach((p,i)=>{const m=MP.cProjs[i];m.position.set(p[1],p[2],p[3]);m.material.color.setHex(p[0]==="tnt"?0xff3030:p[0]==="fire"?0xff8a00:p[0]==="pearl"?0x6a2cff:0xeeeeee)});
+  if(!MP.cDropMeta)MP.cDropMeta=[];
   while(MP.cDrops.length<d.dr.length){const m=mk(0xffffff,[.32,.32,.32]);scene.add(m);MP.cDrops.push(m)}
   while(MP.cDrops.length>d.dr.length){scene.remove(MP.cDrops.pop())}
+  MP.cDropMeta=d.dr.slice();
   d.dr.forEach((dr,i)=>{const m=MP.cDrops[i];m.position.set(dr[1],dr[2],dr[3]);m.material.color.setHex(DROP_COLORS[dr[0]]||0xffffff)});
   while(MP.cMinions.length<d.mn.length){const m=mk(0xdce2e8,[.8,1.2,.6]);scene.add(m);MP.cMinions.push(m)}
   while(MP.cMinions.length>d.mn.length){scene.remove(MP.cMinions.pop())}
