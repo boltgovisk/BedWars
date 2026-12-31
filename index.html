@@ -4396,10 +4396,10 @@ function ai(e,dt){
  // Protege a cama com 2 camadas de Pedra do Fim quando estiver na base
  if(!spectating&&t.hasBed&&dist2(e.p,t)<11&&e.bcd<=0&&e.inv.endstone>0){
   const l1=getBedShell(t);
-  let target=l1.find(a=>W.get(K(a[0],a[1],a[2]))!==6);
+  let target=l1.find(a=>{const v=W.get(K(a[0],a[1],a[2]));return v!==6&&v!==7;});
   if(!target){
    const l2=getBedShell2(t);
-   target=l2.find(a=>W.get(K(a[0],a[1],a[2]))!==6);
+   target=l2.find(a=>{const v=W.get(K(a[0],a[1],a[2]));return v!==6&&v!==7;});
   }
   if(target){
    const cur=W.get(K(target[0],target[1],target[2]));
@@ -5062,7 +5062,7 @@ function tick(ts){
   ents.forEach(e=>{
    if(!e||e.isP)return;
    if(!e.alive){if(e.rt>0){e.rt-=dt;if(e.rt<=0)respawn(e)}return}
-   if(!e.isRemote)ai(e,dt);
+   if(!e.isRemote){try{ai(e,dt);}catch(botErr){console.error("[Bot AI]",e.name,botErr);}}
    updBotArmor(e);
    e.mesh.visible=e.alive&&!(e.invis>0);
    if(e.rig){
@@ -5078,7 +5078,7 @@ function tick(ts){
     else{r.bMat.color.setHex(r.baseCol);r.hMat.color.setHex(0xe0b48c)}
    }
    if(e.npObj)drawNameplate(e.npObj,e.hp,e.lv);e.mesh.position.set(e.p.x,e.p.y+.9,e.p.z);e.mesh.rotation.y=e.yaw});
-  updProj(dt);updRemoteTnts(dt);updMinions(dt);updGens(dt);updEvents(dt);updDrops(dt);updParticles(dt);updAtmosphere(dt);updBotChat(dt);mpHostTick(dt);
+  try{updProj(dt);updRemoteTnts(dt);updMinions(dt);updGens(dt);updEvents(dt);updDrops(dt);updParticles(dt);updAtmosphere(dt);}catch(uErr){console.error("[Update]",uErr);}try{updBotChat(dt);}catch(chatErr){console.error("[BotChat]",chatErr);}mpHostTick(dt);
   }
   if(dirty)rebuild();
   if(P){
